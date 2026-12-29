@@ -92,6 +92,14 @@ plenty of information to estimate each coefficient.
 ```{r table-1}
 #| tbl-cap: "Baseline characteristics by outcome status"
 table1_by_outcome(cohort) |>
+  tidyr::pivot_longer(cols = -metsyn,
+                      names_to = "characteristic",
+                      values_to = "value") |>
+  tidyr::pivot_wider(names_from = metsyn,
+                     values_from = value,
+                     names_prefix = "metsyn_") |>
+  dplyr::rename(`no event` = metsyn_0,
+                `event`    = metsyn_1) |>
   kable(digits = 1)
 ```
 
@@ -118,8 +126,9 @@ test formally in the splines section.
 univ_tbl <- univariable_table(cohort)
 univ_tbl |>
   dplyr::rename(OR_lo = OR_lower, OR_hi = OR_upper, p = p_value) |>
+  dplyr::select(predictor, term, OR, OR_lo, OR_hi, p) |>
   head(15) |>
-  kable(digits = c(NA, NA, 2, 2, 2, 4, 0, 0))
+  kable(digits = c(NA, NA, 2, 2, 2, 4))
 ```
 
 **Reading this table.** Each row is from a SEPARATE regression
@@ -136,7 +145,8 @@ multivariable model will tease those apart.
 m_pre <- fit_multivariable(cohort)
 summarise_multivariable(m_pre) |>
   dplyr::rename(OR_lo = OR_lower, OR_hi = OR_upper, p = p_value) |>
-  kable(digits = c(NA, 2, 2, 2, 3, 2, 4))
+  dplyr::select(term, OR, OR_lo, OR_hi, p) |>
+  kable(digits = c(NA, 2, 2, 2, 4))
 ```
 
 **Reading this table.** These are ADJUSTED odds ratios: each row's
@@ -171,8 +181,8 @@ links_tbl |>
   dplyr::filter(term %in% c("(Intercept)", "age_decades",
                             "sexmale", "bmi_5units",
                             "smoker", "family_dm")) |>
-  dplyr::rename(est = estimate, SE = std.error,
-                lo = conf.low, hi = conf.high, p = p.value) |>
+  dplyr::select(link, term, estimate, std.error, p.value) |>
+  dplyr::rename(est = estimate, SE = std.error, p = p.value) |>
   kable(digits = 3)
 ```
 
