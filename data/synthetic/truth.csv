@@ -1,0 +1,15 @@
+name,value
+intercept,-2.3
+age_per_10yr,0.45
+male,0.35
+bmi_per_5units,0.8
+smoker_current,0.3
+activity_high,-0.55
+activity_mod,-0.25
+familyhist_dm,0.55
+nonhispanic_asia,0.2
+hispanic,0.15
+nonhispanic_blk,-0.1
+education_hs,-0.15
+education_coll,-0.35
+alcohol_heavy,0.2

@@ -1,0 +1,35 @@
+Package: logisticRiskModelling
+Type: Analysis
+Title: Logistic Regression for Binary Health-Outcome Risk Modelling
+Version: 0.1.0
+Depends: R (>= 4.2.0)
+Imports:
+    dplyr,
+    tidyr,
+    tibble,
+    purrr,
+    readr,
+    ggplot2,
+    knitr,
+    broom,
+    broom.helpers,
+    rms,
+    mgcv,
+    glmnet,
+    pROC,
+    testthat
+Suggests:
+    renv,
+    quarto,
+    nhanesA,
+    rmda,
+    gtsummary
+Description: End-to-end logistic regression pipeline for a binary health
+    outcome, demonstrating univariable screening, multivariable model
+    building, GLM link comparison (logit, probit, cloglog), non-linear
+    effects via restricted cubic splines and GAM, regularisation (ridge,
+    lasso, elastic net), optimism-corrected internal validation,
+    discrimination and calibration, decision-curve analysis, and
+    translation into a points-based risk score. Ships with a synthetic
+    NHANES-structured cohort for reproducibility.
+Encoding: UTF-8

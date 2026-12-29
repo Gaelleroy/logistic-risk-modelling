@@ -1,0 +1,325 @@
+---
+title: "Logistic regression for health risk modelling"
+subtitle: "A worked pipeline from raw data to a calibrated risk score"
+author:
+  - name: Gael Songwa
+    email: djoudagael@gmail.com
+    url: https://github.com/Gaelleroy
+date: last-modified
+format:
+  html:
+    embed-resources: true
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    code-fold: show
+    theme: cosmo
+    other-links:
+      - text: "Source on GitHub"
+        href: https://github.com/Gaelleroy/logistic-risk-modelling
+        icon: github
+  pdf:
+    documentclass: article
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    geometry:
+      - margin=1in
+    fontsize: 11pt
+    include-in-header:
+      text: |
+        \usepackage{booktabs}
+        \usepackage{longtable}
+execute:
+  warning: false
+  message: false
+---
+
+```{r setup}
+#| include: false
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(knitr)
+library(purrr)
+source("R/02_load_and_tidy.R")
+source("R/03_descriptive.R")
+source("R/04_univariable.R")
+source("R/05_multivariable_glm.R")
+source("R/06_glm_families.R")
+source("R/07_nonlinear_splines.R")
+source("R/08_regularization.R")
+source("R/09_validation.R")
+source("R/10_risk_score.R")
+
+cohort <- load_cohort()
+```
+
+# Scope
+
+This report documents an end-to-end logistic regression pipeline on
+a cross-sectional cohort, predicting the binary outcome of metabolic
+syndrome from demographic, behavioural and basic clinical
+covariates. Each section adds one methodological layer: univariable
+screening, multivariable modelling, link-function comparison,
+non-linearity, regularisation, internal validation, and translation
+into a points-based risk score.
+
+All numbers below are produced on a seeded synthetic cohort shipped
+with the repository so the report is fully reproducible on any
+clone. The methods transfer directly to a real NHANES extract or
+any binary health outcome.
+
+# Data
+
+```{r data-summary}
+#| tbl-cap: "Cohort size and outcome prevalence"
+cohort_summary(cohort) |>
+  tidyr::pivot_longer(dplyr::everything(),
+                      names_to = "metric",
+                      values_to = "value") |>
+  kable(digits = 3)
+```
+
+**Reading this table.** The event is reasonably common
+(~`r round(100 * mean(cohort$metsyn == 1))`% prevalence), which
+means standard logistic regression will not suffer from rare-event
+bias, Firth correction is unnecessary, and the model will have
+plenty of information to estimate each coefficient.
+
+# Descriptive layer
+
+```{r table-1}
+#| tbl-cap: "Baseline characteristics by outcome status"
+table1_by_outcome(cohort) |>
+  kable(digits = 1)
+```
+
+**Reading this table.** A good Table 1 should raise obvious
+hypotheses before any model is fitted. Here, the metsyn-positive
+group is on average older, more obese, more often male, and more
+often has a family history of diabetes. These will be the strongest
+coefficients in the multivariable model.
+
+```{r prevalence-by-age}
+#| fig-cap: "Observed metsyn prevalence by age band and sex. The slope visualises what a linear age effect in a logistic model would try to capture."
+plot_prevalence_by_age(cohort)
+```
+
+**Reading this plot.** If this curve were a straight line on the
+log-odds scale, a single linear age coefficient would suffice. The
+curvature in older bands hints at a non-linear age effect, which we
+test formally in the splines section.
+
+# Univariable screening
+
+```{r univariable}
+#| tbl-cap: "Unadjusted odds ratios per predictor (first 15 rows)"
+univ_tbl <- univariable_table(cohort)
+univ_tbl |>
+  dplyr::rename(OR_lo = OR_lower, OR_hi = OR_upper, p = p_value) |>
+  head(15) |>
+  kable(digits = c(NA, NA, 2, 2, 2, 4, 0, 0))
+```
+
+**Reading this table.** Each row is from a SEPARATE regression
+containing only that predictor. Odds ratios here are unadjusted,
+which means confounded by whatever this predictor correlates with
+in the data. The univariable row for `age` will exaggerate the
+age effect because older people also have higher BMI; the
+multivariable model will tease those apart.
+
+# Multivariable model
+
+```{r multivariable}
+#| tbl-cap: "Adjusted odds ratios from the pre-specified multivariable logistic model"
+m_pre <- fit_multivariable(cohort)
+summarise_multivariable(m_pre) |>
+  dplyr::rename(OR_lo = OR_lower, OR_hi = OR_upper, p = p_value) |>
+  kable(digits = c(NA, 2, 2, 2, 3, 2, 4))
+```
+
+**Reading this table.** These are ADJUSTED odds ratios: each row's
+OR holds the other predictors constant. Compare the OR for `smoker`
+here to its univariable counterpart in the previous section; the
+drop tells you how much of the apparent smoker effect was really
+age, sex, or BMI pretending to be smoking.
+
+A quick stepwise contrast, as a teaching artefact only:
+
+```{r stepwise}
+#| tbl-cap: "Which predictors backward-AIC would retain"
+m_step <- fit_stepwise(cohort)
+broom::tidy(m_step, conf.int = TRUE, exponentiate = TRUE) |>
+  dplyr::transmute(term, OR = estimate,
+                   OR_lo = conf.low, OR_hi = conf.high,
+                   p = p.value) |>
+  kable(digits = c(NA, 2, 2, 2, 4))
+```
+
+**Reading this table.** Stepwise AIC often drops small-effect
+confounders. That is not a feature; it is a reason not to trust its
+standard errors for inference. In this project we use it for
+contrast only; the pre-specified model is what we carry forward.
+
+# Link-function comparison
+
+```{r link-comparison}
+#| tbl-cap: "Coefficient estimates under logit, probit, and cloglog links"
+links_tbl <- compare_links(cohort)
+links_tbl |>
+  dplyr::filter(term %in% c("(Intercept)", "age_decades",
+                            "sexmale", "bmi_5units",
+                            "smoker", "family_dm")) |>
+  dplyr::rename(est = estimate, SE = std.error,
+                lo = conf.low, hi = conf.high, p = p.value) |>
+  kable(digits = 3)
+```
+
+**Reading this table.** Coefficients differ by scale across links
+because the link functions rescale the log-odds differently. The
+underlying predicted probabilities are nearly identical in the
+middle of the risk range; the links only diverge in the tails. For
+discrete-time survival or actuarial hazard work, the cloglog link
+is preferred because its coefficients are directly interpretable as
+log hazard ratios.
+
+# Non-linear effects
+
+```{r spline-fit}
+#| warning: false
+#| message: false
+spline_fit <- fit_spline_model(cohort)
+```
+
+```{r spline-age-effect}
+#| fig-cap: "Partial effect of age on log-odds, from restricted cubic spline with knots at the 5, 27.5, 50, 72.5, 95 percentiles"
+plot_spline_effect(spline_fit, predictor = "age")
+```
+
+**Reading this plot.** If the spline curve is visually indistinct
+from a straight line, the linear specification was adequate. Any
+visible curvature says the linear specification was biasing the
+other coefficients. For risk-score deployment, the curved
+functional form is preserved in the spline basis and translated
+into the points table at the end.
+
+# Regularisation
+
+```{r penalty-compare}
+#| tbl-cap: "Cross-validated performance across three penalty structures (10-fold CV, lambda.1se)"
+pen_tbl <- compare_penalties(cohort)
+pen_tbl |>
+  kable(digits = c(NA, 2, 4, 3, 0))
+```
+
+**Reading this table.** Lasso and elastic net typically drop a
+handful of noisy predictors to zero (variable selection by
+penalisation). Ridge keeps every predictor but shrinks all of them.
+For a small, well-measured predictor set like this one, the three
+penalties produce almost identical cross-validated deviance; the
+practical choice is therefore driven by interpretability (lasso
+gives a sparse model) rather than raw predictive performance.
+
+# Internal validation
+
+```{r optimism}
+#| tbl-cap: "Optimism-corrected performance via bootstrap (B = 300)"
+val_tbl <- bootstrap_optimism(
+  formula = metsyn ~ age_decades + sex + race + education +
+                     smoker + activity + alcohol + bmi_5units +
+                     family_dm,
+  cohort  = cohort,
+  B       = 300
+)
+kable(val_tbl, digits = 4)
+```
+
+**Reading this table.** The apparent AUC is the AUC on the data
+the model was trained on; it is optimistically biased. The
+optimism-corrected AUC is what you should quote in a methods
+section. Calibration slope apparent is 1.0 by construction
+(logistic regression on the training data always calibrates
+perfectly in-sample); the corrected slope tells you whether
+predictions are too extreme (slope <1) or too conservative
+(slope >1) when applied to new data.
+
+```{r calibration-plot}
+#| fig-cap: "Loess-smoothed calibration of predicted vs observed risk. Dashed red line = perfect calibration."
+calibration_plot(m_pre, cohort)
+```
+
+**Reading this plot.** A model with high AUC but a calibration
+curve that deviates from the diagonal is good at RANKING patients
+but bad at QUOTING risks. For insurance pricing the latter matters
+as much as the former.
+
+```{r dca}
+#| fig-cap: "Decision-curve analysis: model net benefit vs treat-all / treat-none"
+dca_tbl <- decision_curve(m_pre, cohort)
+dca_long <- tidyr::pivot_longer(dca_tbl,
+                                c(model, treat_all, treat_none),
+                                names_to  = "strategy",
+                                values_to = "net_benefit")
+ggplot2::ggplot(dca_long,
+                ggplot2::aes(threshold, net_benefit,
+                             colour = strategy, linetype = strategy)) +
+  ggplot2::geom_line(linewidth = 0.6) +
+  ggplot2::labs(x = "Decision threshold",
+                y = "Net benefit",
+                colour = NULL, linetype = NULL) +
+  ggplot2::theme_minimal(base_size = 11)
+```
+
+**Reading this plot.** The model is clinically useful at a given
+threshold only if its net-benefit curve sits above both
+"treat all" and "treat none". At extreme thresholds the model
+degenerates to one of those; the clinically useful range is the
+middle.
+
+# Risk score
+
+```{r points-table}
+#| tbl-cap: "Points-based lookup derived from the final multivariable model"
+pts <- build_points_table(m_pre, default_bins())
+pts |>
+  dplyr::select(variable, category, points) |>
+  kable()
+```
+
+**Reading this table.** A patient's total points are the sum of
+the points corresponding to their covariate values. The
+accompanying lookup below converts a total score into a predicted
+probability. This is the format used by Framingham, ASCVD, and
+every life underwriting manual.
+
+```{r score-lookup}
+#| tbl-cap: "Total points to predicted probability (first 15 rows)"
+lk <- score_lookup(m_pre, pts, cohort)
+head(lk, 15) |>
+  kable(digits = c(0, 3, 3))
+```
+
+# Takeaways
+
+- **Univariable screening** is a sanity check, not a selection rule.
+- **Pre-specified multivariable models** beat stepwise ones in
+  nearly every important way.
+- **Links** (logit, probit, cloglog) rarely change predictions; they
+  change coefficient interpretation. Cloglog is the actuarial link.
+- **Non-linear effects** of age and BMI usually matter and should be
+  tested, not assumed away.
+- **Regularisation** is the modern antidote to over-fitting with
+  many or correlated predictors.
+- **Internal validation** should report OPTIMISM-CORRECTED metrics,
+  not apparent ones.
+- **Discrimination AND calibration**, not just one. Discrimination
+  ranks; calibration prices.
+- **A points-based score** makes a quantitative model usable by a
+  clinician or an underwriter without a calculator.
+
+# Session information
+
+```{r sessioninfo}
+sessionInfo()
+```

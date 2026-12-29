@@ -1,0 +1,32 @@
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+*.Rproj.user
+
+renv/library/
+renv/local/
+renv/cellar/
+renv/lock/
+renv/python/
+renv/staging/
+
+/.quarto/
+*_files/
+*_cache/
+
+# NHANES extracts are mirrors of public downloads; not redistributed
+# through git. Only the synthetic cohort is version-controlled.
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+
+# Rendered figures stay local by default
+figures/*.png
+figures/*.pdf
+
+.DS_Store
+Thumbs.db
+
+**/*.quarto_ipynb
