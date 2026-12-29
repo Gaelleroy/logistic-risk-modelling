@@ -20,8 +20,8 @@ suppressPackageStartupMessages({
 # Factor levels used throughout the project, so levels are consistent
 # in every table and plot.
 SEX_LEVELS       <- c("female", "male")
-RACE_LEVELS      <- c("NH-White", "NH-Black", "Hispanic",
-                      "NH-Asian", "Other")
+RACE_LEVELS      <- c("White", "Black", "Hispanic",
+                      "Asian", "Other")
 EDUC_LEVELS      <- c("<HS", "HS", "College+")
 ACTIVITY_LEVELS  <- c("none", "moderate", "high")
 ALCOHOL_LEVELS   <- c("none", "moderate", "heavy")

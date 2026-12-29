@@ -82,7 +82,7 @@ sexes <- sample(c("female", "male"), N, replace = TRUE,
                 prob = c(0.51, 0.49))
 
 races <- sample(
-  c("NH-White", "NH-Black", "Hispanic", "NH-Asian", "Other"),
+  c("White", "Black", "Hispanic", "Asian", "Other"),
   N, replace = TRUE,
   prob = c(0.60, 0.13, 0.17, 0.06, 0.04)
 )
@@ -133,7 +133,7 @@ bmi <- pmin(55, pmax(15, bmi))
 # Family history of diabetes: ~30% population, correlated with race
 # and age modestly.
 fh_prob <- 0.25 +
-           0.08 * (races %in% c("Hispanic", "NH-Black", "NH-Asian")) +
+           0.08 * (races %in% c("Hispanic", "Black", "Asian")) +
            0.03 * (ages >= 50)
 family_dm <- rbinom(N, 1, fh_prob)
 
@@ -150,9 +150,9 @@ Z <- with(data.frame(), {
     TRUE_BETAS["activity_high"]  * (activity == "high") +
     TRUE_BETAS["activity_mod"]   * (activity == "moderate") +
     TRUE_BETAS["familyhist_dm"]  * family_dm +
-    TRUE_BETAS["nonhispanic_asia"] * (races == "NH-Asian") +
+    TRUE_BETAS["nonhispanic_asia"] * (races == "Asian") +
     TRUE_BETAS["hispanic"]       * (races == "Hispanic") +
-    TRUE_BETAS["nonhispanic_blk"] * (races == "NH-Black") +
+    TRUE_BETAS["nonhispanic_blk"] * (races == "Black") +
     TRUE_BETAS["education_hs"]   * (educ == "HS") +
     TRUE_BETAS["education_coll"] * (educ == "College+") +
     TRUE_BETAS["alcohol_heavy"]  * (alcohol == "heavy")
